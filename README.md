@@ -78,8 +78,6 @@ Both the macOS and Windows launchers natively support **both PS4 editions in a s
 
 ### Windows (x86-64)
 
-Baseline matches `razzconnect/basara4-native-pc`:
-
 | Component | Minimum | Recommended |
 | :--- | :--- | :--- |
 | **OS** | Windows 10 (1903+) 64-bit | Windows 10 (22H2) / Windows 11 64-bit |

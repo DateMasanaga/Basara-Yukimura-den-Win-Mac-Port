@@ -77,8 +77,6 @@ macOS 版與 Windows 版均在**同一個啟動器內原生支援雙版本**，�
 
 ### Windows 版（x86-64）
 
-硬體配置基線與 `razzconnect/basara4-native-pc` 保持一致：
-
 | 項目 | 最低配置 | 推薦配置 |
 | :--- | :--- | :--- |
 | **作業系統** | Windows 10 (1903+) 64 位元 | Windows 10 (22H2) / Windows 11 64 位元 |
