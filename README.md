@@ -100,13 +100,12 @@ Download the release archive for your platform from [Releases](../../releases), 
 - `nativePS4/`
 
 ### macOS Setup
-1. Extract `Basara-Yukimura-den-Mac-v1.0.0.zip` and move `戰國BASARA 真田幸村傳.app` to `/Applications` (or any folder).
-2. If macOS Gatekeeper warns that the app is damaged or from an unidentified developer, open Terminal and clear the quarantine attribute (example for `/Applications`):
+1. Open `Basara-Yukimura-den-Mac-v1.0.0.dmg` and **drag `戰國BASARA 真田幸村傳.app` into the `Applications` folder**.
+2. If macOS Gatekeeper warns that the app is damaged or from an unidentified developer, open Terminal and run:
    ```bash
    xattr -cr "/Applications/戰國BASARA 真田幸村傳.app"
    ```
-   > If placed in Downloads, run `xattr -cr "$HOME/Downloads/戰國BASARA 真田幸村傳.app"` (or type `xattr -cr ` and drag the `.app` into Terminal).
-3. Double-click the `.app` to open the launcher, click **Browse…**, and select your `CUSA04918` or `CUSA04243` directory.
+3. Double-click `戰國BASARA 真田幸村傳.app` in **Applications** to open the launcher, click **Browse…**, and select your `CUSA04918` or `CUSA04243` directory.
    - The launcher automatically detects the Title ID and switches the game language (`繁體中文` / `日本語`).
 4. Choose your graphics preset, display mode, or key bindings, then click **Launch Game**.
 
