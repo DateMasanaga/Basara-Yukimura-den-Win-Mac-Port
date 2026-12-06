@@ -208,5 +208,3 @@ macOS 版与 Windows 版均在**同一个启动器内原生双版本支持**，�
 - **[razzconnect/basara4-native-pc](https://github.com/razzconnect/basara4-native-pc)** — Windows 原生运行时架构、MT Framework 补丁与 Vulkan 集成参考
 - **[shadPS4](https://github.com/shadps4-emu/shadPS4)** / **SpartanPort** — Vulkan 1.3 GPU 渲染核心与着色器重编译器
 - **LibAtrac9** / **FFmpeg** / **SDL3** / **FSR-Vulkan** / **Dear ImGui** / **FreeType**
-
-*Sengoku BASARA / 戦国BASARA 为 Capcom Co., Ltd. 的注册商标。本项目为非商业社区技术移植项目，与 Capcom 及 Sony Interactive Entertainment 无任何官方关联。*

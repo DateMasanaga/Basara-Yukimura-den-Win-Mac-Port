@@ -206,5 +206,3 @@ Built with gratitude upon:
 - **[razzconnect/basara4-native-pc](https://github.com/razzconnect/basara4-native-pc)** — Windows native runtime, MT Framework patching & Vulkan integration
 - **[shadPS4](https://github.com/shadps4-emu/shadPS4)** / **SpartanPort** — Vulkan 1.3 video core & shader recompiler
 - **LibAtrac9** / **FFmpeg** / **SDL3** / **FSR-Vulkan** / **Dear ImGui** / **FreeType**
-
-*Sengoku BASARA / 戦国BASARA is a registered trademark of Capcom Co., Ltd. This is a non-commercial community preservation/porting project with no affiliation with Capcom or Sony Interactive Entertainment.*
