@@ -22,12 +22,16 @@ jobs:
             if (/CUSA04918/i.test(body)) toAdd.add('CUSA04918');
             if (/CUSA04243/i.test(body)) toAdd.add('CUSA04243');
 
-            // Target platform from Feature Request form
-            const platMatch = body.match(/###\s*Target Platform[^\n]*\n+([^\n]+)/i);
+            // Target / related platform from Feature Request or Question form
+            const platMatch = body.match(/###\s*(?:Target|Related) Platform[^\n]*\n+([^\n]+)/i);
             if (platMatch) {
               const p = platMatch[1];
-              if (/Windows/i.test(p)) toAdd.add('windows');
-              if (/macOS/i.test(p)) toAdd.add('macos');
+              if (/^Windows$/i.test(p.trim()) || /Both Windows & macOS/i.test(p)) {
+                if (/Windows/i.test(p) && !/^General/i.test(p.trim())) toAdd.add('windows');
+                if (/macOS/i.test(p) && !/^General/i.test(p.trim())) toAdd.add('macos');
+              } else if (/^macOS$/i.test(p.trim())) {
+                toAdd.add('macos');
+              }
             }
 
             // Launcher / Port version label (strictly 1.x.x -> v1.x.x)

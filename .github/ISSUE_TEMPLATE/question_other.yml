@@ -1,0 +1,31 @@
+name: "Question / Other / 问题咨询与其他"
+description: "Ask a question, discuss general topics, or anything else / 提问、讨论或其他非 Bug 事项"
+title: "[Question] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have a question or something else to share? Write it below.
+        If you are reporting a bug, please go back and choose **Bug Report (Windows)** or **Bug Report (macOS)** instead.
+
+        有任何问题或其他想反馈的内容可以直接在下方填写；如果是反馈游戏 Bug，请返回选择 **Windows / macOS Bug 模板**。
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: "Related Platform | 相关平台"
+      options:
+        - "General / Both Windows & macOS / 通用或双平台"
+        - "Windows"
+        - "macOS"
+    validations:
+      required: false
+
+  - type: textarea
+    id: details
+    attributes:
+      label: "Details | 具体内容"
+      description: "Describe your question or topic freely / 请自由描述您的问题或想法"
+    validations:
+      required: true
