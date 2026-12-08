@@ -1195,6 +1195,26 @@ bool build_patches(const std::filesystem::path& elf_path,
         for (size_t off : find_pattern(img, "c7 83 b8 00 00 00 80 07 00 00 c7 83 bc 00 00 00 38 04 00 00")) {
             add_u32(off + 6, uint32_t(w)); add_u32(off + 16, uint32_t(h));
         }
+        // Unclamp all 10 cGUI resolution scaling modes (Yukimura-den) so shrink-only / grow-only
+        // UI elements scale proportionally with screen resolution instead of clamping at 1.0x.
+        for (size_t off : find_pattern(
+                 img,
+                 "c5 5a 5f c8 c5 5a 5d d8 c5 f2 5e ca c5 f2 5f d8 c5 f2 5d d0 "
+                 "c5 5a 5f d1 c5 5a 5d e1 c5 5a 5d c3 c5 da 5f eb c5 da 5f fa c5 da 5d e2")) {
+            writes.push_back({off, {
+                0xc5, 0x78, 0x28, 0xc8, // vmovaps xmm9,  xmm0 (x_scale)
+                0xc5, 0x78, 0x28, 0xd8, // vmovaps xmm11, xmm0 (x_scale)
+                0xc5, 0xf2, 0x5e, 0xca, // vdivss  xmm1,  xmm1, xmm2 (y_scale)
+                0xc5, 0xf2, 0x5f, 0xd8, // vmaxss  xmm3,  xmm1, xmm0 (max(x, y))
+                0xc5, 0xf2, 0x5d, 0xd0, // vminss  xmm2,  xmm1, xmm0 (min(x, y))
+                0xc5, 0x78, 0x28, 0xd1, // vmovaps xmm10, xmm1 (y_scale)
+                0xc5, 0x78, 0x28, 0xe1, // vmovaps xmm12, xmm1 (y_scale)
+                0xc5, 0x78, 0x28, 0xc3, // vmovaps xmm8,  xmm3 (max(x, y))
+                0xc5, 0xf8, 0x28, 0xeb, // vmovaps xmm5,  xmm3 (max(x, y))
+                0xc5, 0xf8, 0x28, 0xfa, // vmovaps xmm7,  xmm2 (min(x, y))
+                0xc5, 0xf8, 0x28, 0xe2, // vmovaps xmm4,  xmm2 (min(x, y))
+            }});
+        }
         for (size_t off : find_pattern(img, "c5 c2 5d ed c5 ca 5d e4 c5 fa 10 3d ?? ?? ?? ?? c5 da 59 d2 c5 d2 59 c9")) {
             writes.push_back({off, {0xc5, 0xf8, 0x28, 0xef}});
             writes.push_back({off + 4, {0xc5, 0xf8, 0x28, 0xe6}});
@@ -1211,11 +1231,20 @@ bool build_patches(const std::filesystem::path& elf_path,
             }
         }
         if (w > 1920 || h > 1080) {
+            // Bypass all 4 redundant >1080p integer scaling multipliers in uGuiMap
+            // (both map root position and world-to-map character icon projection).
+            // Clang schedules vmulss / vmovss between cmp and jl at two of the four sites.
             for (size_t off : find_pattern(img, "81 f9 81 07 00 00 7c 22 48 63 d1")) {
                 writes.push_back({off + 6, {0xeb}});
             }
+            for (size_t off : find_pattern(img, "81 f9 81 07 00 00 c5 f2 59 c0 7c 22 48 63 d1")) {
+                writes.push_back({off + 10, {0xeb}});
+            }
             for (size_t off : find_pattern(img, "3d 39 04 00 00 7c 22 48 63 c8")) {
                 writes.push_back({off + 5, {0xeb}});
+            }
+            for (size_t off : find_pattern(img, "3d 39 04 00 00 c5 fa 10 83 b4 06 00 00 7c 22 48 63 c8")) {
+                writes.push_back({off + 13, {0xeb}});
             }
             for (size_t off : find_pattern(img, "ba 09 00 00 00 b9 00 00 00 80 45 31 c0 41 b9 06 02 00 00")) {
                 add_u32(off + 6, 0xE0000000u);
