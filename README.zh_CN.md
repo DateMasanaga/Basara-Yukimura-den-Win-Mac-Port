@@ -4,7 +4,7 @@
 
 # 《战国BASARA 真田幸村传》原生移植版 (macOS & Windows)
 
-**`Basara-Yukimura-den-Win&Mac-Port` · v1.0.0**
+**`Basara-Yukimura-den-Win&Mac-Port` · v1.0.1**
 
 > 本项目为 PS4 版《战国BASARA 真田幸村传》（繁中版 `CUSA04918` / 日版 `CUSA04243`）的原生桌面端移植启动器与运行时整合发行版，同时提供 **macOS Apple Silicon 原生 Metal 版** 与 **Windows x86-64 原生 Vulkan 版**。
 >
@@ -90,14 +90,14 @@ macOS 版与 Windows 版均在**同一个启动器内原生双版本支持**，�
 ## 快速开始
 
 ### 准备工作
-请先前往本仓库 [Releases](../../releases) 下载对应平台的 `v1.0.0` 压缩包，并准备好合法提取的 PS4 解包游戏目录（繁中版 `CUSA04918` 或日版 `CUSA04243`），目录内应包含：
+请先前往本仓库 [Releases](../../releases) 下载对应平台的 `v1.0.1` 安装包，并准备好合法提取的 PS4 解包游戏目录（繁中版 `CUSA04918` 或日版 `CUSA04243`），目录内应包含：
 - `eboot.bin`
 - `sce_sys/param.sfo`
 - `sce_module/libc.prx`（及其他 `.prx`）
 - `nativePS4/`（游戏资源文件）
 
 ### macOS 版使用步骤
-1. 双击打开 `Basara-Yukimura-den-Mac-v1.0.0.dmg`，将 **`戰國BASARA 真田幸村傳.app` 拖入「应用程序」(Applications) 文件夹**。
+1. 双击打开 `Basara-Yukimura-den-Mac-v1.0.1.dmg`，将 **`戰國BASARA 真田幸村傳.app` 拖入「应用程序」(Applications) 文件夹**。
 2. 若首次双击时系统提示“无法验证开发者”或“已损坏”，请打开终端执行以下命令解除隔离属性：
    ```bash
    xattr -cr "/Applications/戰國BASARA 真田幸村傳.app"
@@ -107,7 +107,7 @@ macOS 版与 Windows 版均在**同一个启动器内原生双版本支持**，�
 4. 按您的设备选择画质预设、窗口模式、分辨率或自定义按键映射，点击 **「启动游戏」** 即可。
 
 ### Windows 版使用步骤
-1. 将 `Basara-Yukimura-den-Win-v1.0.0.zip` 解压到任意无特殊权限限制的目录（无需安装 Python 或额外运行库）。
+1. 将 `Basara-Yukimura-den-Win-v1.0.1.zip` 解压到任意无特殊权限限制的目录（无需安装 Python 或额外运行库）。
 2. 双击 **`戰國BASARA 真田幸村傳.exe`** 打开原生 Windows 启动器设置界面。
 3. 点击 **「选择目录…」** 指向您的 `CUSA04918` 或 `CUSA04243` 目录（也可直接将游戏文件夹放到程序旁的 `game\` 目录中自动识别）。
 4. 确认显卡驱动支持 Vulkan 1.3，按需调整预设、分辨率、帧率与按键映射后，点击 **「启动游戏」**。

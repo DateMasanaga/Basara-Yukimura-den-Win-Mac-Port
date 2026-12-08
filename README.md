@@ -4,7 +4,7 @@
 
 # Sengoku BASARA: Sanada Yukimura-den — Native macOS & Windows Ports
 
-**`Basara-Yukimura-den-Win&Mac-Port` · v1.0.0**
+**`Basara-Yukimura-den-Win&Mac-Port` · v1.0.1**
 
 > Native desktop ports and launchers for PlayStation 4 **_Sengoku BASARA: Sanada Yukimura-den_** (Traditional Chinese `CUSA04918` / Japanese `CUSA04243`), providing both a **native macOS Apple Silicon (Metal)** build and a **native Windows x86-64 (Vulkan 1.3)** build.
 >
@@ -98,7 +98,7 @@ Download the release archive for your platform from [Releases](../../releases), 
 - `nativePS4/`
 
 ### macOS Setup
-1. Open `Basara-Yukimura-den-Mac-v1.0.0.dmg` and **drag `戰國BASARA 真田幸村傳.app` into the `Applications` folder**.
+1. Open `Basara-Yukimura-den-Mac-v1.0.1.dmg` and **drag `戰國BASARA 真田幸村傳.app` into the `Applications` folder**.
 2. If macOS Gatekeeper warns that the app is damaged or from an unidentified developer, open Terminal and run:
    ```bash
    xattr -cr "/Applications/戰國BASARA 真田幸村傳.app"
@@ -108,7 +108,7 @@ Download the release archive for your platform from [Releases](../../releases), 
 4. Choose your graphics preset, display mode, or key bindings, then click **Launch Game**.
 
 ### Windows Setup
-1. Extract `Basara-Yukimura-den-Win-v1.0.0.zip` to any writable folder (no Python or extra runtime required).
+1. Extract `Basara-Yukimura-den-Win-v1.0.1.zip` to any writable folder (no Python or extra runtime required).
 2. Double-click **`戰國BASARA 真田幸村傳.exe`** to open the native Win32 launcher.
 3. Click **Browse…** to select your `CUSA04918` or `CUSA04243` directory (or place it inside `game\` next to the launcher for auto-detection).
 4. Ensure your GPU driver supports Vulkan 1.3, adjust settings as desired, and click **Launch Game**.

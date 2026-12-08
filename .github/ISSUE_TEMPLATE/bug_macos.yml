@@ -13,8 +13,8 @@ body:
     id: launcher_version
     attributes:
       label: "Launcher / Port Version | 启动器版本"
-      description: "Enter the release version you are using (e.g. v1.0.0) / 填写当前使用的发布版本（如 v1.0.0）"
-      placeholder: "v1.0.0"
+      description: "Enter the release version you are using (e.g. v1.0.1) / 填写当前使用的发布版本（如 v1.0.1）"
+      placeholder: "v1.0.1"
     validations:
       required: true
 
@@ -40,12 +40,26 @@ body:
     validations:
       required: true
 
+  - type: dropdown
+    id: fps_limit
+    attributes:
+      label: "FPS Limit | 帧率上限"
+      options:
+        - "60 FPS (Default / 默认推荐)"
+        - "30 FPS (Experimental / 实验性)"
+        - "90 FPS (Experimental / 实验性)"
+        - "120 FPS (Experimental · ProMotion / 实验性)"
+        - "144 FPS (Experimental / 实验性)"
+        - "Unlimited (Experimental / 实验性)"
+    validations:
+      required: true
+
   - type: input
     id: launcher_settings
     attributes:
       label: "Launcher Settings & Input Device | 启动器设置与输入设备"
-      description: "Preset, resolution, MetalFX, FPS cap, cheats, controller/keyboard / 画质预设、分辨率、MetalFX、帧率、作弊、手柄或键盘"
-      placeholder: "High (2K + MetalFX), 60 FPS, DualSense controller"
+      description: "Preset, resolution, MetalFX, VSync, cheats, controller/keyboard / 画质预设、分辨率、MetalFX、垂直同步、作弊、手柄或键盘"
+      placeholder: "High (2K + MetalFX), VSync On, DualSense controller"
     validations:
       required: false
 
