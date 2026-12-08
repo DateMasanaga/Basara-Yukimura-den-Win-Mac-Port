@@ -1,0 +1,63 @@
+name: Auto Label Issues
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Apply edition, platform, and version labels
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = context.payload.issue.body || '';
+            const toAdd = new Set();
+
+            // Game edition labels
+            if (/CUSA04918/i.test(body)) toAdd.add('CUSA04918');
+            if (/CUSA04243/i.test(body)) toAdd.add('CUSA04243');
+
+            // Target platform from Feature Request form
+            const platMatch = body.match(/###\s*Target Platform[^\n]*\n+([^\n]+)/i);
+            if (platMatch) {
+              const p = platMatch[1];
+              if (/Windows/i.test(p)) toAdd.add('windows');
+              if (/macOS/i.test(p)) toAdd.add('macos');
+            }
+
+            // Launcher / Port version label (strictly 1.x.x -> v1.x.x)
+            const verMatch = body.match(/###\s*Launcher \/ Port Version[^\n]*\n+\s*v?(1\.\d+\.\d+)/i);
+            if (verMatch) {
+              const verLabel = `v${verMatch[1]}`;
+              // Ensure version label exists before adding
+              try {
+                await github.rest.issues.getLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  name: verLabel,
+                });
+              } catch {
+                await github.rest.issues.createLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  name: verLabel,
+                  color: '5319E7',
+                  description: `Launcher / Port version ${verLabel}`,
+                });
+              }
+              toAdd.add(verLabel);
+            }
+
+            if (toAdd.size > 0) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                labels: Array.from(toAdd),
+              });
+            }

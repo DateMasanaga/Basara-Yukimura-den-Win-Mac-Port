@@ -1,0 +1,89 @@
+name: "Bug Report (Windows) / 问题反馈 (Windows)"
+description: "Report a bug in the Windows x86-64 port / 反馈 Windows 版问题"
+title: "[Windows] "
+labels: ["bug", "windows"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please fill out the fields below so we can reproduce and fix it quickly.
+        感谢反馈问题！请尽量完整填写以下信息，以便快速定位和修复。
+
+  - type: input
+    id: launcher_version
+    attributes:
+      label: "Launcher / Port Version | 启动器版本"
+      description: "Enter the release version you are using (e.g. v1.0.1) / 填写当前使用的发布版本（如 v1.0.1）"
+      placeholder: "v1.0.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: game_edition
+    attributes:
+      label: "Game Edition | 游戏版本"
+      options:
+        - "CUSA04918 (Traditional Chinese / 繁中版)"
+        - "CUSA04243 (Japanese / 日版)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: system_info
+    attributes:
+      label: "Windows & Hardware Specs | 系统与硬件配置"
+      description: "OS version, CPU, GPU & driver version, RAM / 系统版本、CPU、显卡及驱动版本、内存"
+      placeholder: |
+        - OS: Windows 11 23H2
+        - CPU: AMD Ryzen 5 5600X / Intel i5-12400
+        - GPU & Driver: NVIDIA RTX 4060 (Driver 566.xx)
+        - RAM: 16 GB
+    validations:
+      required: true
+
+  - type: dropdown
+    id: resolution
+    attributes:
+      label: "Render Resolution | 渲染分辨率"
+      options:
+        - "1080p (Native)"
+        - "4K (2160p)"
+        - "1800p"
+        - "1440p (2K)"
+        - "900p"
+        - "720p"
+        - "540p"
+        - "Other / 其他"
+    validations:
+      required: true
+
+  - type: input
+    id: launcher_settings
+    attributes:
+      label: "Other Launcher Settings | 其他启动器设置"
+      description: "Display mode, FPS cap, FSR/RCAS, cheats, input device / 窗口模式、帧率上限、FSR、作弊、手柄或键鼠"
+      placeholder: "Borderless, 120 FPS, FSR off, Xbox Series controller"
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: "Bug Description & Steps to Reproduce | 问题描述与复现步骤"
+      description: "Describe what happened vs. what you expected / 描述具体现象以及如何复现"
+      placeholder: |
+        1. Launch the game in ...
+        2. Go to ...
+        3. Press ...
+        Result: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs_screenshots
+    attributes:
+      label: "Screenshots / Logs (Optional) | 截图或运行日志（可选）"
+      description: "Drag screenshots here, or paste logs from the launcher's 'Run Log' / 'Audio Log' buttons / 可直接拖入截图，或点击启动器底部「运行日志」「音频日志」粘贴日志"
+      render: text
+    validations:
+      required: false

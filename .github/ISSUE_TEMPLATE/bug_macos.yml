@@ -1,0 +1,72 @@
+name: "Bug Report (macOS) / 问题反馈 (macOS)"
+description: "Report a bug in the macOS Apple Silicon port / 反馈 macOS 版问题"
+title: "[macOS] "
+labels: ["bug", "macos"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please fill out the fields below so we can reproduce and fix it quickly.
+        感谢反馈问题！请尽量完整填写以下信息，以便快速定位和修复。
+
+  - type: input
+    id: launcher_version
+    attributes:
+      label: "Launcher / Port Version | 启动器版本"
+      description: "Enter the release version you are using (e.g. v1.0.0) / 填写当前使用的发布版本（如 v1.0.0）"
+      placeholder: "v1.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: game_edition
+    attributes:
+      label: "Game Edition | 游戏版本"
+      options:
+        - "CUSA04918 (Traditional Chinese / 繁中版)"
+        - "CUSA04243 (Japanese / 日版)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: system_info
+    attributes:
+      label: "macOS & Apple Silicon Specs | 系统与硬件配置"
+      description: "macOS version, Mac model & chip (M1/M2/M3/M4), unified memory / macOS 版本、芯片型号与统一内存"
+      placeholder: |
+        - macOS: macOS 15.x Sequoia
+        - Chip: Apple M2 Pro
+        - Memory: 16 GB
+    validations:
+      required: true
+
+  - type: input
+    id: launcher_settings
+    attributes:
+      label: "Launcher Settings & Input Device | 启动器设置与输入设备"
+      description: "Preset, resolution, MetalFX, FPS cap, cheats, controller/keyboard / 画质预设、分辨率、MetalFX、帧率、作弊、手柄或键盘"
+      placeholder: "High (2K + MetalFX), 60 FPS, DualSense controller"
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: "Bug Description & Steps to Reproduce | 问题描述与复现步骤"
+      description: "Describe what happened vs. what you expected / 描述具体现象以及如何复现"
+      placeholder: |
+        1. Open the app from /Applications and select ...
+        2. Go to ...
+        3. Press ...
+        Result: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs_screenshots
+    attributes:
+      label: "Screenshots / Logs (Optional) | 截图或运行日志（可选）"
+      description: "Drag screenshots here, or paste logs from the launcher's 'Run Log' / 'Audio Log' buttons / 可直接拖入截图，或点击启动器底部「运行日志」「音频日志」粘贴日志"
+      render: text
+    validations:
+      required: false

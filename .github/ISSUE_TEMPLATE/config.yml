@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "Latest Releases / 最新版本下载"
+    url: https://github.com/DateMasanaga/Basara-Yukimura-den-Win-Mac-Port/releases
+    about: "Check if your issue is already fixed in the latest release / 请先确认最新 Release 是否已修复该问题"
+  - name: "README & FAQ / 使用说明"
+    url: https://github.com/DateMasanaga/Basara-Yukimura-den-Win-Mac-Port#readme
+    about: "Setup guide, shortcuts, and troubleshooting / 安装指南、快捷键与常见问题"

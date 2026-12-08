@@ -1,0 +1,31 @@
+name: "Feature Request / 功能建议"
+description: "Suggest an enhancement or new feature / 提出改进或新功能建议"
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: "Target Platform | 目标平台"
+      options:
+        - "Both Windows & macOS / 双平台"
+        - "Windows"
+        - "macOS"
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: "Feature Description | 功能描述"
+      description: "Clearly describe the feature you would like to see / 清晰描述希望增加或改进的功能"
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: "Additional Context (Optional) | 补充说明（可选）"
+      description: "Any mockups, screenshots, or examples / 补充背景、截图或参考示例"
+    validations:
+      required: false
