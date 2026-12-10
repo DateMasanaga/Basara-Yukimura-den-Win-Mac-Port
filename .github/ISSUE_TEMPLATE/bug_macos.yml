@@ -13,8 +13,8 @@ body:
     id: launcher_version
     attributes:
       label: "Launcher / Port Version | 启动器版本"
-      description: "Enter the release version you are using (e.g. v1.0.1 or v1.1.0 Pre-release) / 填写当前使用的发布版本（如 v1.0.1 或 v1.1.0 Pre-release）"
-      placeholder: "v1.1.0 (Pre-release)"
+      description: "Enter the release version you are using (e.g. v1.1.0) / 填写当前使用的发布版本（如 v1.1.0）"
+      placeholder: "v1.1.0"
     validations:
       required: true
 
