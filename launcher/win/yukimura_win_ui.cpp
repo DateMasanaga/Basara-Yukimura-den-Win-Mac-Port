@@ -1368,6 +1368,7 @@ struct PatchDlgState {
     std::string tid;
     fs::path patch_dir;
     std::vector<ps4patch::PatchEntry> entries;
+    bool syncing = false;
     bool busy = false;
     bool done = false;
 };
@@ -1396,19 +1397,39 @@ void patch_dlg_save_checks(PatchDlgState* st) {
     save_settings_and_ini();
 }
 
+void patch_dlg_update_summary(PatchDlgState* st) {
+    int enabled_cnt = 0, invalid_cnt = 0;
+    const auto& dis = g_cfg.patch_disabled_by_tid[st->tid];
+    for (const auto& pe : st->entries) {
+        if (!pe.valid) invalid_cnt++;
+        else if (!dis.count(pe.folder_name)) enabled_cnt++;
+    }
+    if (st->entries.empty()) {
+        std::wstring msg = to_wide(st->tid) + Lstr(
+            L"：尚未导入补丁。点击「导入 .pkg 补丁…」即可直接解包加载英文化等 PS4 更新补丁（不修改原版游戏目录）。",
+            L"：尚未匯入補丁。點擊「匯入 .pkg 補丁…」即可直接解包載入英文化等 PS4 更新補丁（不修改原版遊戲目錄）。",
+            L": No patches installed. Click 'Import .pkg...' to unpack PS4 update/translation .pkg patches (non-destructive).");
+        SetWindowTextW(st->lbl_sum, msg.c_str());
+    } else {
+        std::wstring msg = to_wide(st->tid) + Lstr(L"：已启用 ", L"：已啟用 ", L": ") + std::to_wstring(enabled_cnt) +
+                           Lstr(L" 项补丁（共 ", L" 項補丁（共 ", L" enabled (") + std::to_wstring(st->entries.size()) +
+                           Lstr(L" 项，", L" 項，", L" total, ") + std::to_wstring(invalid_cnt) +
+                           Lstr(L" 项无效）· 非破坏性覆盖挂载", L" 項無效）· 非破壞性覆蓋掛載", L" invalid) · Non-destructive overlay");
+        SetWindowTextW(st->lbl_sum, msg.c_str());
+    }
+}
+
 void patch_dlg_refresh(PatchDlgState* st) {
+    st->syncing = true;
     st->patch_dir = get_patches_dir_for_tid(st->tid);
     SetWindowTextW(st->edit_dir, st->patch_dir.wstring().c_str());
     ListView_DeleteAllItems(st->lv);
     st->entries = ps4patch::scan_patches_dir(st->patch_dir, st->tid);
 
     const auto& dis = g_cfg.patch_disabled_by_tid[st->tid];
-    int enabled_cnt = 0, invalid_cnt = 0;
     for (int i = 0; i < int(st->entries.size()); ++i) {
         const auto& pe = st->entries[i];
         bool is_on = pe.valid && !dis.count(pe.folder_name);
-        if (is_on) enabled_cnt++;
-        if (!pe.valid) invalid_cnt++;
 
         std::wstring c0 = to_wide(pe.title);
         std::wstring c1 = to_wide(pe.app_ver.empty() ? "-" : pe.app_ver);
@@ -1431,20 +1452,8 @@ void patch_dlg_refresh(PatchDlgState* st) {
         ListView_SetItemText(st->lv, i, 4, c4.data());
         ListView_SetCheckState(st->lv, i, is_on ? TRUE : FALSE);
     }
-
-    if (st->entries.empty()) {
-        std::wstring msg = to_wide(st->tid) + Lstr(
-            L"：尚未导入补丁。点击「导入 .pkg 补丁…」即可直接解包加载英文化等 PS4 更新补丁（不修改原版游戏目录）。",
-            L"：尚未匯入補丁。點擊「匯入 .pkg 補丁…」即可直接解包載入英文化等 PS4 更新補丁（不修改原版遊戲目錄）。",
-            L": No patches installed. Click 'Import .pkg...' to unpack PS4 update/translation .pkg patches (non-destructive).");
-        SetWindowTextW(st->lbl_sum, msg.c_str());
-    } else {
-        std::wstring msg = to_wide(st->tid) + Lstr(L"：已启用 ", L"：已啟用 ", L": ") + std::to_wstring(enabled_cnt) +
-                           Lstr(L" 项补丁（共 ", L" 項補丁（共 ", L" enabled (") + std::to_wstring(st->entries.size()) +
-                           Lstr(L" 项，", L" 項，", L" total, ") + std::to_wstring(invalid_cnt) +
-                           Lstr(L" 项无效）· 非破坏性覆盖挂载", L" 項無效）· 非破壞性覆蓋掛載", L" invalid) · Non-destructive overlay");
-        SetWindowTextW(st->lbl_sum, msg.c_str());
-    }
+    patch_dlg_update_summary(st);
+    st->syncing = false;
 }
 
 struct PkgExtractOutcome {
@@ -1461,6 +1470,32 @@ LRESULT CALLBACK patch_dlg_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SetBkColor(hdc, GetSysColor(COLOR_BTNFACE));
         SetTextColor(hdc, GetSysColor(COLOR_WINDOWTEXT));
         return reinterpret_cast<LRESULT>(g_br_face);
+    }
+    if (msg == WM_NOTIFY && g_patch_state && !g_patch_state->syncing && !g_patch_state->busy) {
+        auto* hdr = reinterpret_cast<NMHDR*>(lp);
+        if (hdr && hdr->idFrom == ID_PATCH_LV && hdr->code == LVN_ITEMCHANGED) {
+            auto* nmlv = reinterpret_cast<NMLISTVIEW*>(lp);
+            if ((nmlv->uChanged & LVIF_STATE) &&
+                ((nmlv->uNewState & LVIS_STATEIMAGEMASK) != (nmlv->uOldState & LVIS_STATEIMAGEMASK))) {
+                int idx = nmlv->iItem;
+                if (idx >= 0 && idx < int(g_patch_state->entries.size())) {
+                    const auto& pe = g_patch_state->entries[idx];
+                    if (pe.valid) {
+                        bool is_on = ListView_GetCheckState(g_patch_state->lv, idx) != FALSE;
+                        if (is_on) g_cfg.patch_disabled_by_tid[g_patch_state->tid].erase(pe.folder_name);
+                        else g_cfg.patch_disabled_by_tid[g_patch_state->tid].insert(pe.folder_name);
+                        save_settings_and_ini();
+                        std::wstring st_txt = is_on ? Lstr(L"已启用", L"已啟用", L"Enabled")
+                                                    : Lstr(L"已禁用", L"已停用", L"Disabled");
+                        g_patch_state->syncing = true;
+                        ListView_SetItemText(g_patch_state->lv, idx, 4, st_txt.data());
+                        g_patch_state->syncing = false;
+                        patch_dlg_update_summary(g_patch_state);
+                    }
+                }
+            }
+        }
+        return 0;
     }
     if (msg == WM_PATCH_PROGRESS && g_patch_state) {
         auto* text = reinterpret_cast<std::wstring*>(lp);
@@ -1675,15 +1710,18 @@ void show_patches_dialog(HWND parent) {
     st.patch_dir = get_patches_dir_for_tid(st.tid);
     g_patch_state = &st;
 
-    const int W = S(800), H = S(460);
+    const int W = S(800), H = S(424);
+    DWORD dlg_style = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE;
+    RECT rc{0, 0, W, H};
+    AdjustWindowRectEx(&rc, dlg_style, FALSE, WS_EX_DLGMODALFRAME);
+    int win_w = rc.right - rc.left, win_h = rc.bottom - rc.top;
     RECT pr{}; GetWindowRect(parent, &pr);
-    int x = pr.left + (pr.right - pr.left - W) / 2;
-    int y = pr.top + (pr.bottom - pr.top - H) / 2;
+    int x = pr.left + (pr.right - pr.left - win_w) / 2;
+    int y = pr.top + (pr.bottom - pr.top - win_h) / 2;
     std::wstring title = Lstr(L"补丁 / 更新管理 (.pkg) · ", L"補丁 / 更新管理 (.pkg) · ", L"Patch / Update Manager (.pkg) · ") + to_wide(st.tid);
 
     st.hwnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"YukimuraPatchDlg", title.c_str(),
-                              WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
-                              x, y, W, H, parent, nullptr, GetModuleHandleW(nullptr), nullptr);
+                              dlg_style, x, y, win_w, win_h, parent, nullptr, GetModuleHandleW(nullptr), nullptr);
     HINSTANCE hi = GetModuleHandleW(nullptr);
 
     std::wstring hdr_t = to_wide(st.tid) + Lstr(L" 独立补丁目录（支持导入 PS4 FPKG 更新包 .pkg，如英文化补丁）：",
@@ -1719,7 +1757,7 @@ void show_patches_dialog(HWND parent) {
                                  S(16), S(352), W - S(32), S(24), st.hwnd, nullptr, hi, nullptr);
     set_font(st.lbl_sum, g_font_small);
 
-    int by = H - S(70);
+    int by = H - S(42);
     st.btn_pkg     = CreateWindowExW(0, L"BUTTON", Lstr(L"导入 .pkg 补丁…", L"匯入 .pkg 補丁…", L"Import .pkg…"),
                                      WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
                                      S(16),  by, S(132), S(28), st.hwnd, HMENU(ID_PATCH_IMPORT_PKG), hi, nullptr);
@@ -1805,9 +1843,9 @@ void sync_ui_texts_and_values() {
         L"戰國BASARA 真田幸村傳 — 啟動器",
         L"Sengoku BASARA: Sanada Yukimura-den — Launcher"));
     SetWindowTextW(g_main.lbl_sub, Lstr(
-        L"选择游戏目录 (CUSA04918 / CUSA04243)、画质、作弊与 DLC 后点击「启动游戏」。\n游戏内按 Insert 或 R3 + L2 打开设置菜单，按 F12 截图，F11 渲染捕获。",
-        L"選擇遊戲目錄 (CUSA04918 / CUSA04243)、畫質、作弊與 DLC 後點擊「啟動遊戲」。\n遊戲內按 Insert 或 R3 + L2 開啟設定選單，按 F12 截圖，F11 渲染擷取。",
-        L"Select game folder (CUSA04918 / CUSA04243), graphics, cheats & DLC, then click Launch.\nIn-game: Insert / R3+L2 Settings, F12 Screenshot, F11 Frame Capture."));
+        L"选择游戏目录 (CUSA04918 / CUSA04243)、画质、作弊、DLC 与补丁后点击「启动游戏」。\n游戏内按 Insert 或 R3 + L2 打开设置菜单，按 F12 截图，F11 渲染捕获。",
+        L"選擇遊戲目錄 (CUSA04918 / CUSA04243)、畫質、作弊、DLC 與補丁後點擊「啟動遊戲」。\n遊戲內按 Insert 或 R3 + L2 開啟設定選單，按 F12 截圖，F11 渲染擷取。",
+        L"Select game folder (CUSA04918 / CUSA04243), graphics, cheats, DLC & patches, then click Launch.\nIn-game: Insert / R3+L2 Settings, F12 Screenshot, F11 Frame Capture."));
 
     const wchar_t* lzhs[8] = {L"游戏目录：", L"画质预设：", L"窗口模式：", L"分辨率：", L"帧率上限：", L"各向异性过滤：", L"图形处理器：", L"界面语言："};
     const wchar_t* lzht[8] = {L"遊戲目錄：", L"畫質預設：", L"視窗模式：", L"解析度：", L"幀率上限：", L"各向異性過濾：", L"圖形處理器：", L"介面語言："};
@@ -2548,7 +2586,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nSho
 
     // Native Dialog Footer Bar
     g_main.lbl_status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE,
-                                        S(20), g_main.footer_y + S(14), S(280), S(26), g_main.hwnd, HMENU(ID_LBL_STATUS), hInst, nullptr);
+                                        S(20), g_main.footer_y + S(14), S(326), S(26), g_main.hwnd, HMENU(ID_LBL_STATUS), hInst, nullptr);
     set_font(g_main.lbl_status, g_font_small);
 
     g_main.btn_launch = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,

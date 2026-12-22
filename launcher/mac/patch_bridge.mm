@@ -103,6 +103,12 @@ NSString* L(int lang, NSString* zhs, NSString* zht, NSString* en) {
 std::string detect_form_tid(id form, std::string* out_game_dir = nullptr) {
     @try {
         NSString* dir = [form valueForKey:@"selectedGameDir"];
+        if (![dir isKindOfClass:[NSString class]] || dir.length == 0) {
+            NSTextField* field = [form valueForKey:@"gameDirField"];
+            if ([field isKindOfClass:[NSTextField class]]) {
+                dir = field.stringValue;
+            }
+        }
         if ([dir isKindOfClass:[NSString class]] && dir.length > 0) {
             std::string gdir = dir.UTF8String;
             if (out_game_dir) *out_game_dir = gdir;
@@ -655,25 +661,62 @@ static NSModalResponse swizzled_runModal(NSAlert* self, SEL _cmd) {
 
             NSView* parent = dlcBtn.superview;
             if ([parent isKindOfClass:[NSStackView class]]) {
-                [(NSStackView*)parent addArrangedSubview:patchBtn];
-            } else if (parent) {
-                // Place cleanly beside DLC button; widen parent container if needed
-                NSRect df = dlcBtn.frame;
-                CGFloat pw = std::max<CGFloat>(df.size.width, 96.0);
-                NSRect pf = NSMakeRect(NSMaxX(df) + 8.0, df.origin.y, pw, df.size.height);
-                patchBtn.frame = pf;
-                if (NSMaxX(pf) + 8.0 > parent.frame.size.width) {
-                    CGFloat delta = (NSMaxX(pf) + 8.0) - parent.frame.size.width;
-                    NSRect parF = parent.frame;
-                    parF.size.width += delta;
-                    parent.frame = parF;
-                    if (self.accessoryView && self.accessoryView != parent &&
-                        self.accessoryView.frame.size.width < parF.size.width) {
-                        NSRect accF = self.accessoryView.frame;
-                        accF.size.width = parF.size.width;
-                        self.accessoryView.frame = accF;
+                NSStackView* toolsRow = (NSStackView*)parent;
+                // Move the "Remember" checkbox out of the 4-item tools row into the left checkbox column
+                // (or a dedicated row right above toolsRow) so all 4 buttons fit comfortably inside 430pt!
+                NSButton* remBtn = nil;
+                @try {
+                    id r = [settingsForm valueForKey:@"remember"];
+                    if ([r isKindOfClass:[NSButton class]]) remBtn = (NSButton*)r;
+                } @catch (...) {}
+
+                if (remBtn && remBtn.superview == toolsRow) {
+                    [toolsRow removeArrangedSubview:remBtn];
+                    [remBtn removeFromSuperview];
+
+                    // Place rememberBtn at the bottom of the left checkbox column (or directly above toolsRow)
+                    BOOL placedInCheckCol = NO;
+                    if ([self.accessoryView isKindOfClass:[NSStackView class]]) {
+                        NSStackView* rootStack = (NSStackView*)self.accessoryView;
+                        NSUInteger toolsIdx = [rootStack.arrangedSubviews indexOfObject:toolsRow];
+                        if (toolsIdx != NSNotFound && toolsIdx > 0) {
+                            NSView* prevView = rootStack.arrangedSubviews[toolsIdx - 1];
+                            if ([prevView isKindOfClass:[NSStackView class]]) {
+                                NSStackView* chkGrid = (NSStackView*)prevView;
+                                if (chkGrid.arrangedSubviews.count >= 2 &&
+                                    [chkGrid.arrangedSubviews[0] isKindOfClass:[NSStackView class]]) {
+                                    NSStackView* leftCol = (NSStackView*)chkGrid.arrangedSubviews[0];
+                                    [leftCol addArrangedSubview:remBtn];
+                                    placedInCheckCol = YES;
+                                }
+                            }
+                        }
+                        if (!placedInCheckCol) {
+                            if (toolsIdx != NSNotFound) {
+                                [rootStack insertArrangedSubview:remBtn atIndex:toolsIdx];
+                            } else {
+                                [rootStack addArrangedSubview:remBtn];
+                            }
+                        }
+                        // Grow rootStack height cleanly for the extra checkbox line (no clipping!)
+                        NSRect rf = rootStack.frame;
+                        rf.size.height += 24.0;
+                        rootStack.frame = rf;
+                        for (NSLayoutConstraint* c in rootStack.constraints) {
+                            if (c.firstItem == rootStack && c.firstAttribute == NSLayoutAttributeHeight && c.secondItem == nil) {
+                                c.constant += 24.0;
+                            }
+                        }
                     }
                 }
+
+                // Append Patches button cleanly right next to Manage DLC... (now 4 buttons total, fits <= 430pt!)
+                patchBtn.translatesAutoresizingMaskIntoConstraints = NO;
+                [toolsRow addArrangedSubview:patchBtn];
+            } else if (parent) {
+                NSRect df = dlcBtn.frame;
+                CGFloat pw = std::max<CGFloat>(df.size.width, 96.0);
+                patchBtn.frame = NSMakeRect(NSMaxX(df) + 8.0, df.origin.y, pw, df.size.height);
                 [parent addSubview:patchBtn];
             }
             // Keep proxy alive for the lifetime of patchBtn
