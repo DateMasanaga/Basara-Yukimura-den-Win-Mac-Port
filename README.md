@@ -4,7 +4,7 @@
 
 # Sengoku BASARA: Sanada Yukimura-den — Native macOS & Windows Ports
 
-**`Basara-Yukimura-den-Win&Mac-Port` · v1.1.0**
+**`Basara-Yukimura-den-Win&Mac-Port` · v1.2.0**
 
 > Native desktop ports and launchers for PlayStation 4 **_Sengoku BASARA: Sanada Yukimura-den_** (Traditional Chinese `CUSA04918` / Japanese `CUSA04243`), providing both a **native macOS Apple Silicon (Metal)** build and a **native Windows x86-64 (Vulkan 1.3)** build.
 >
@@ -20,6 +20,7 @@
 - [Quick Start](#quick-start)
 - [In-Game Shortcuts](#in-game-shortcuts)
 - [Cheats](#cheats)
+- [Patch / Update Management (`.pkg`)](#patch--update-management-pkg-fan-translations--mods)
 - [DLC Management](#dlc-management)
 - [Logs, Captures & Data Directories](#logs-captures--data-directories)
 - [FAQ](#faq)
@@ -98,7 +99,7 @@ Download the release archive for your platform from [Releases](../../releases), 
 - `nativePS4/`
 
 ### macOS Setup
-1. Open `Basara-Yukimura-den-Mac-v1.1.0.dmg` and **drag `戰國BASARA 真田幸村傳.app` into the `Applications` folder**.
+1. Open `Basara-Yukimura-den-Mac-v1.2.0.dmg` and **drag `戰國BASARA 真田幸村傳.app` into the `Applications` folder**.
 2. If macOS Gatekeeper warns that the app is damaged or from an unidentified developer, open Terminal and run:
    ```bash
    xattr -cr "/Applications/戰國BASARA 真田幸村傳.app"
@@ -108,7 +109,7 @@ Download the release archive for your platform from [Releases](../../releases), 
 4. Choose your graphics preset, display mode, or key bindings, then click **Launch Game**.
 
 ### Windows Setup
-1. Extract `Basara-Yukimura-den-Win-v1.1.0.zip` to any writable folder (no Python or extra runtime required).
+1. Extract `Basara-Yukimura-den-Win-v1.2.0.zip` to any writable folder (no Python or extra runtime required).
 2. Double-click **`戰國BASARA 真田幸村傳.exe`** to open the native Win32 launcher.
 3. Click **Browse…** to select your `CUSA04918` or `CUSA04243` directory (or place it inside `game\` next to the launcher for auto-detection).
 4. Ensure your GPU driver supports Vulkan 1.3, adjust settings as desired, and click **Launch Game**.
@@ -147,6 +148,21 @@ The official `GoldHEN_Cheat_Repository` does not currently host public JSON chea
 2. The launcher validates `TITLE_ID` and original bytes, relocates code caves automatically, and lets you toggle individual mods.
 
 *(Note: macOS executes statically recompiled ARM64 code, so external x86-64 code-cave JSON patches are Windows-only.)*
+
+---
+
+## Patch / Update Management (`.pkg` Fan Translations & Mods)
+
+Both **Windows** and **macOS** launchers include a built-in, zero-dependency **PS4 FPKG (`.pkg`) unpacker & non-destructive overlay manager**, designed for community update patches such as the fan-made **English Translation `.pkg` patch (`CUSA04243`)**:
+
+1. Click **Patches…** in the launcher to open the Patch / Update Manager for your active game edition (`CUSA04243` / `CUSA04918`).
+2. Click **Import .pkg…** and select the PS4 update `.pkg` file (or click **Import Folder…** to add an already-unpacked update or loose `nativePS4/` mod folder).
+   - The launcher automatically verifies `sce_sys/param.sfo` (`TITLE_ID`, `APP_VER`, `CATEGORY`), decrypts standard PS4 FPKG / AES-XTS PFS / PFSC compressed blocks natively in C++, and extracts files into an isolated per-edition folder:
+     - **macOS default**: `~/Library/Application Support/PS4Recomp/patches/<TITLE_ID>/`
+     - **Windows default**: `Win Port\patches\<TITLE_ID>\`
+3. Toggle individual patches on or off anytime. When launching, the launcher builds a **non-destructive overlay** (zero-copy symlinks on macOS; NTFS directory junctions & hardlinks on Windows) so your original base game dump is **never modified**.
+   - **Windows**: Supports both asset overrides (`nativePS4/`) and modified `eboot.bin` / `sce_module/*.prx` inside update patches (automatically relinks `boot-linked.bin`).
+   - **macOS**: Applies all asset overrides (`nativePS4/` — menus, UI text, textures, subtitles). Because macOS executes statically AOT-recompiled ARM64 binaries, modified x86-64 code inside a patch's `eboot.bin` is not executed.
 
 ---
 
