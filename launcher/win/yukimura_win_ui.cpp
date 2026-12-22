@@ -6,6 +6,7 @@
 #include <shellapi.h>
 
 #include "yukimura_preparer.hpp"
+#include "../common/ps4_pkg_patch.hpp"
 
 #include <algorithm>
 #include <array>
@@ -174,6 +175,8 @@ struct Settings {
     std::map<std::string, uint32_t> cheat_flags_by_tid;
     std::map<std::string, std::string> dlc_dir_by_tid;
     std::map<std::string, std::set<std::string>> dlc_disabled_by_tid;
+    std::map<std::string, std::string> patch_dir_by_tid;
+    std::map<std::string, std::set<std::string>> patch_disabled_by_tid;
     std::map<std::string, std::set<std::string>> goldhen_enabled_by_tid;
 
     Settings() { reset_keys(); }
@@ -258,6 +261,26 @@ fs::path get_dlc_dir_for_tid(const std::string& tid) {
     return g_root_dir / "dlc" / tid;
 }
 
+fs::path get_patches_dir_for_tid(const std::string& tid) {
+    auto it = g_cfg.patch_dir_by_tid.find(tid);
+    if (it != g_cfg.patch_dir_by_tid.end() && !it->second.empty()) {
+        return fs::path(to_wide(it->second));
+    }
+    return g_root_dir / "patches" / tid;
+}
+
+std::vector<fs::path> collect_enabled_patch_dirs(const std::string& tid) {
+    std::vector<fs::path> enabled;
+    auto it_dis = g_cfg.patch_disabled_by_tid.find(tid);
+    for (const auto& pe : ps4patch::scan_patches_dir(get_patches_dir_for_tid(tid), tid)) {
+        bool disabled = (it_dis != g_cfg.patch_disabled_by_tid.end() && it_dis->second.count(pe.folder_name) > 0);
+        if (pe.valid && !disabled) {
+            enabled.push_back(pe.folder_path);
+        }
+    }
+    return enabled;
+}
+
 fs::path get_cheats_dir_for_tid(const std::string& tid) {
     return g_user_dir / "cheats" / tid;
 }
@@ -308,7 +331,12 @@ std::wstring ready_status_text() {
                     L"Select game folder (CUSA04918 / CUSA04243)");
     }
     std::wstring tid = g_detected_title_id.empty() ? L"PS4" : to_wide(g_detected_title_id);
-    return std::wstring(Lstr(L"就绪 · ", L"就緒 · ", L"Ready · ")) + tid;
+    size_t active_patches = collect_enabled_patch_dirs(active_title_id()).size();
+    std::wstring base = std::wstring(Lstr(L"就绪 · ", L"就緒 · ", L"Ready · ")) + tid;
+    if (active_patches > 0) {
+        base += Lstr(L" · 补丁 ", L" · 補丁 ", L" · Patches: ") + std::to_wstring(active_patches);
+    }
+    return base;
 }
 
 std::string autodetect_game_dir() {
@@ -368,6 +396,10 @@ void load_all_settings() {
                 g_cfg.dlc_dir_by_tid[k.substr(8)] = v;
             } else if (k.rfind("dlc_disabled_", 0) == 0 && k.size() > 13) {
                 g_cfg.dlc_disabled_by_tid[k.substr(13)] = split_csv_set(v);
+            } else if (k.rfind("patch_dir_", 0) == 0 && k.size() > 10) {
+                g_cfg.patch_dir_by_tid[k.substr(10)] = v;
+            } else if (k.rfind("patch_disabled_", 0) == 0 && k.size() > 15) {
+                g_cfg.patch_disabled_by_tid[k.substr(15)] = split_csv_set(v);
             } else if (k.rfind("goldhen_on_", 0) == 0 && k.size() > 11) {
                 g_cfg.goldhen_enabled_by_tid[k.substr(11)] = split_csv_set(v);
             }
@@ -453,6 +485,12 @@ void save_settings_and_ini() {
         for (const auto& [tid, dis] : g_cfg.dlc_disabled_by_tid) {
             if (!dis.empty()) sf << "dlc_disabled_" << tid << "=" << join_csv_set(dis) << "\n";
         }
+        for (const auto& [tid, dir] : g_cfg.patch_dir_by_tid) {
+            if (!dir.empty()) sf << "patch_dir_" << tid << "=" << dir << "\n";
+        }
+        for (const auto& [tid, dis] : g_cfg.patch_disabled_by_tid) {
+            if (!dis.empty()) sf << "patch_disabled_" << tid << "=" << join_csv_set(dis) << "\n";
+        }
         for (const auto& [tid, on] : g_cfg.goldhen_enabled_by_tid) {
             if (!on.empty()) sf << "goldhen_on_" << tid << "=" << join_csv_set(on) << "\n";
         }
@@ -510,7 +548,37 @@ std::wstring pick_folder_dialog(HWND owner, const std::wstring& initial) {
     return result;
 }
 
-// ---- Win32 VK -> SDL3 Scancode Name ----
+std::wstring pick_pkg_file_dialog(HWND owner) {
+    std::wstring result;
+    IFileOpenDialog* dlg = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&dlg)))) {
+        DWORD opts = 0;
+        dlg->GetOptions(&opts);
+        dlg->SetOptions(opts | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST);
+        dlg->SetTitle(Lstr(L"选择 PS4 补丁 / 更新包 (.pkg)",
+                           L"選擇 PS4 補丁 / 更新包 (.pkg)",
+                           L"Select PS4 Patch / Update Package (.pkg)"));
+        COMDLG_FILTERSPEC filters[] = {
+            {L"PS4 Package (*.pkg)", L"*.pkg"},
+            {L"All Files (*.*)", L"*.*"},
+        };
+        dlg->SetFileTypes(2, filters);
+        dlg->SetFileTypeIndex(1);
+        if (SUCCEEDED(dlg->Show(owner))) {
+            IShellItem* item = nullptr;
+            if (SUCCEEDED(dlg->GetResult(&item))) {
+                PWSTR path = nullptr;
+                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
+                    result = path;
+                    CoTaskMemFree(path);
+                }
+                item->Release();
+            }
+        }
+        dlg->Release();
+    }
+    return result;
+}
 std::string vk_to_sdl_name(WPARAM vk, LPARAM lparam) {
     UINT scan = (lparam >> 16) & 0xffu;
     bool ext = (lparam & (1 << 24)) != 0;
@@ -1282,12 +1350,418 @@ void show_dlc_dialog(HWND parent) {
     g_dlc_state = nullptr;
 }
 
+// ---- Native Win32 Patch / Update Manager Dialog (.pkg & unpacked patches) ----
+constexpr UINT WM_PATCH_PROGRESS = WM_APP + 20;
+constexpr UINT WM_PATCH_DONE = WM_APP + 21;
+
+struct PatchDlgState {
+    HWND hwnd = nullptr;
+    HWND edit_dir = nullptr;
+    HWND lv = nullptr;
+    HWND lbl_sum = nullptr;
+    HWND btn_pkg = nullptr;
+    HWND btn_folder = nullptr;
+    HWND btn_remove = nullptr;
+    HWND btn_open = nullptr;
+    HWND btn_refresh = nullptr;
+    HWND btn_close = nullptr;
+    std::string tid;
+    fs::path patch_dir;
+    std::vector<ps4patch::PatchEntry> entries;
+    bool busy = false;
+    bool done = false;
+};
+static PatchDlgState* g_patch_state = nullptr;
+
+enum {
+    ID_PATCH_DIR = 3301, ID_PATCH_LV, ID_PATCH_IMPORT_PKG, ID_PATCH_IMPORT_FOLDER,
+    ID_PATCH_REMOVE, ID_PATCH_OPEN, ID_PATCH_REFRESH, ID_PATCH_CLOSE
+};
+
+void patch_dlg_set_busy(PatchDlgState* st, bool busy) {
+    st->busy = busy;
+    HWND ctrls[] = {st->lv, st->btn_pkg, st->btn_folder, st->btn_remove, st->btn_open, st->btn_refresh, st->btn_close};
+    for (HWND h : ctrls) if (h) EnableWindow(h, busy ? FALSE : TRUE);
+}
+
+void patch_dlg_save_checks(PatchDlgState* st) {
+    if (!st || st->busy) return;
+    std::set<std::string> dis;
+    for (int i = 0; i < int(st->entries.size()); ++i) {
+        if (st->entries[i].valid && !ListView_GetCheckState(st->lv, i)) {
+            dis.insert(st->entries[i].folder_name);
+        }
+    }
+    g_cfg.patch_disabled_by_tid[st->tid] = dis;
+    save_settings_and_ini();
+}
+
+void patch_dlg_refresh(PatchDlgState* st) {
+    st->patch_dir = get_patches_dir_for_tid(st->tid);
+    SetWindowTextW(st->edit_dir, st->patch_dir.wstring().c_str());
+    ListView_DeleteAllItems(st->lv);
+    st->entries = ps4patch::scan_patches_dir(st->patch_dir, st->tid);
+
+    const auto& dis = g_cfg.patch_disabled_by_tid[st->tid];
+    int enabled_cnt = 0, invalid_cnt = 0;
+    for (int i = 0; i < int(st->entries.size()); ++i) {
+        const auto& pe = st->entries[i];
+        bool is_on = pe.valid && !dis.count(pe.folder_name);
+        if (is_on) enabled_cnt++;
+        if (!pe.valid) invalid_cnt++;
+
+        std::wstring c0 = to_wide(pe.title);
+        std::wstring c1 = to_wide(pe.app_ver.empty() ? "-" : pe.app_ver);
+        std::wstring c2 = std::to_wstring(pe.file_count);
+        std::wstring c3 = pe.has_eboot
+            ? Lstr(L"含 eboot", L"含 eboot", L"eboot+assets")
+            : Lstr(L"仅资源", L"僅資源", L"Assets only");
+        std::wstring c4 = pe.valid
+            ? (is_on ? Lstr(L"已启用", L"已啟用", L"Enabled") : Lstr(L"已禁用", L"已停用", L"Disabled"))
+            : (Lstr(L"无效: ", L"無效: ", L"Invalid: ") + to_wide(pe.error));
+
+        LVITEMW item{};
+        item.mask = LVIF_TEXT;
+        item.iItem = i;
+        item.pszText = c0.data();
+        ListView_InsertItem(st->lv, &item);
+        ListView_SetItemText(st->lv, i, 1, c1.data());
+        ListView_SetItemText(st->lv, i, 2, c2.data());
+        ListView_SetItemText(st->lv, i, 3, c3.data());
+        ListView_SetItemText(st->lv, i, 4, c4.data());
+        ListView_SetCheckState(st->lv, i, is_on ? TRUE : FALSE);
+    }
+
+    if (st->entries.empty()) {
+        std::wstring msg = to_wide(st->tid) + Lstr(
+            L"：尚未导入补丁。点击「导入 .pkg 补丁…」即可直接解包加载英文化等 PS4 更新补丁（不修改原版游戏目录）。",
+            L"：尚未匯入補丁。點擊「匯入 .pkg 補丁…」即可直接解包載入英文化等 PS4 更新補丁（不修改原版遊戲目錄）。",
+            L": No patches installed. Click 'Import .pkg...' to unpack PS4 update/translation .pkg patches (non-destructive).");
+        SetWindowTextW(st->lbl_sum, msg.c_str());
+    } else {
+        std::wstring msg = to_wide(st->tid) + Lstr(L"：已启用 ", L"：已啟用 ", L": ") + std::to_wstring(enabled_cnt) +
+                           Lstr(L" 项补丁（共 ", L" 項補丁（共 ", L" enabled (") + std::to_wstring(st->entries.size()) +
+                           Lstr(L" 项，", L" 項，", L" total, ") + std::to_wstring(invalid_cnt) +
+                           Lstr(L" 项无效）· 非破坏性覆盖挂载", L" 項無效）· 非破壞性覆蓋掛載", L" invalid) · Non-destructive overlay");
+        SetWindowTextW(st->lbl_sum, msg.c_str());
+    }
+}
+
+struct PkgExtractOutcome {
+    bool ok = false;
+    bool into_dlc = false;
+    std::string target_tid;
+    std::string folder_name;
+    std::string err;
+};
+
+LRESULT CALLBACK patch_dlg_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_CTLCOLORSTATIC) {
+        HDC hdc = reinterpret_cast<HDC>(wp);
+        SetBkColor(hdc, GetSysColor(COLOR_BTNFACE));
+        SetTextColor(hdc, GetSysColor(COLOR_WINDOWTEXT));
+        return reinterpret_cast<LRESULT>(g_br_face);
+    }
+    if (msg == WM_PATCH_PROGRESS && g_patch_state) {
+        auto* text = reinterpret_cast<std::wstring*>(lp);
+        if (text) {
+            SetWindowTextW(g_patch_state->lbl_sum, text->c_str());
+            delete text;
+        }
+        return 0;
+    }
+    if (msg == WM_PATCH_DONE && g_patch_state) {
+        auto* out = reinterpret_cast<PkgExtractOutcome*>(lp);
+        patch_dlg_set_busy(g_patch_state, false);
+        if (out) {
+            if (!out->ok) {
+                MessageBoxW(hwnd,
+                    (Lstr(L"解包 .pkg 失败：\n", L"解包 .pkg 失敗：\n", L"Failed to extract .pkg:\n") + to_wide(out->err)).c_str(),
+                    Lstr(L"导入失败", L"匯入失敗", L"Import Failed"), MB_ICONERROR | MB_OK);
+            } else if (out->into_dlc) {
+                MessageBoxW(hwnd,
+                    (Lstr(L"已将 DLC 包解包到 DLC 目录 (", L"已將 DLC 包解包到 DLC 目錄 (", L"Extracted DLC package into DLC folder (") +
+                     to_wide(out->target_tid) + L" / " + to_wide(out->folder_name) +
+                     Lstr(L")。\n请在「DLC 管理…」中启用。", L")。\n請在「DLC 管理…」中啟用。", L").\nEnable it in Manage DLC.")).c_str(),
+                    Lstr(L"DLC 导入成功", L"DLC 匯入成功", L"DLC Imported"), MB_ICONINFORMATION | MB_OK);
+            } else if (out->target_tid != g_patch_state->tid) {
+                MessageBoxW(hwnd,
+                    (Lstr(L"补丁已成功解包至 ", L"補丁已成功解包至 ", L"Patch extracted to ") + to_wide(out->target_tid) +
+                     Lstr(L" 专属补丁目录。\n当您切换游戏目录至 ", L" 專屬補丁目錄。\n當您切換遊戲目錄至 ", L" patch folder.\nIt will activate automatically when you select a ") +
+                     to_wide(out->target_tid) + Lstr(L" 版本时将自动生效。", L" 版本時將自動生效。", L" game folder.")).c_str(),
+                    Lstr(L"补丁导入成功", L"補丁匯入成功", L"Patch Imported"), MB_ICONINFORMATION | MB_OK);
+            } else {
+                // Ensure newly imported patch is enabled
+                g_cfg.patch_disabled_by_tid[g_patch_state->tid].erase(out->folder_name);
+                save_settings_and_ini();
+            }
+            delete out;
+        }
+        patch_dlg_refresh(g_patch_state);
+        return 0;
+    }
+    if (msg == WM_COMMAND && g_patch_state) {
+        if (g_patch_state->busy) return 0;
+        int id = LOWORD(wp);
+        if (id == ID_PATCH_IMPORT_PKG) {
+            std::wstring pkg_w = pick_pkg_file_dialog(hwnd);
+            if (pkg_w.empty()) return 0;
+            fs::path pkg_path(pkg_w);
+            ps4patch::PkgSummary sum;
+            std::string err;
+            if (!ps4patch::inspect_pkg(pkg_path, sum, err)) {
+                MessageBoxW(hwnd,
+                    (Lstr(L"无法识别为有效的 PS4 .pkg 文件：\n", L"無法識別為有效的 PS4 .pkg 檔案：\n", L"Not a valid PS4 .pkg file:\n") + to_wide(err)).c_str(),
+                    Lstr(L"无效的 PKG 文件", L"無效的 PKG 檔案", L"Invalid PKG"), MB_ICONWARNING | MB_OK);
+                return 0;
+            }
+            std::string target_tid = !sum.title_id.empty() ? sum.title_id : g_patch_state->tid;
+            bool into_dlc = sum.is_dlc;
+            if (into_dlc) {
+                int ans = MessageBoxW(hwnd,
+                    (Lstr(L"检测到该 .pkg 是 DLC 包 (CATEGORY=ac，适用于 ", L"偵測到該 .pkg 是 DLC 包 (CATEGORY=ac，適用於 ", L"This .pkg is a DLC package (CATEGORY=ac, for ") +
+                     to_wide(target_tid) +
+                     Lstr(L")。\n是否直接解包到对应版本的 DLC 目录？", L")。\n是否直接解包到對應版本的 DLC 目錄？", L").\nExtract it into the DLC folder for this Title ID?")).c_str(),
+                    Lstr(L"检测到 DLC 包", L"偵測到 DLC 包", L"DLC Package Detected"), MB_ICONQUESTION | MB_YESNO);
+                if (ans != IDYES) return 0;
+            } else if (!sum.title_id.empty() && sum.title_id != g_patch_state->tid) {
+                int ans = MessageBoxW(hwnd,
+                    (Lstr(L"该补丁适用于 ", L"該補丁適用於 ", L"This patch targets ") + to_wide(sum.title_id) +
+                     Lstr(L"，而当前所选游戏目录为 ", L"，而目前所選遊戲目錄為 ", L", while your current game is ") + to_wide(g_patch_state->tid) +
+                     Lstr(L"。\n是否仍将其解包保存到 ", L"。\n是否仍將其解包儲存至 ", L".\nExtract and save it into the ") + to_wide(sum.title_id) +
+                     Lstr(L" 补丁目录中？", L" 補丁目錄中？", L" patches folder anyway?")).c_str(),
+                    Lstr(L"版本不匹配提醒", L"版本不符提醒", L"Title ID Mismatch"), MB_ICONQUESTION | MB_YESNO);
+                if (ans != IDYES) return 0;
+            }
+
+            std::string raw_name = pkg_path.stem().string();
+            if (!sum.app_ver.empty() && raw_name.find(sum.app_ver) == std::string::npos) {
+                raw_name += "_v" + sum.app_ver;
+            }
+            std::string folder_name = ps4patch::sanitize_folder_name(raw_name);
+            fs::path dest_root = into_dlc ? get_dlc_dir_for_tid(target_tid) : get_patches_dir_for_tid(target_tid);
+            fs::path dest_dir = dest_root / folder_name;
+
+            patch_dlg_save_checks(g_patch_state);
+            patch_dlg_set_busy(g_patch_state, true);
+            SetWindowTextW(g_patch_state->lbl_sum,
+                Lstr(L"正在解包 .pkg 补丁，请稍候…", L"正在解包 .pkg 補丁，請稍候…", L"Extracting .pkg patch, please wait…"));
+
+            HWND dlg_hwnd = hwnd;
+            std::thread([dlg_hwnd, pkg_path, dest_dir, target_tid, folder_name, into_dlc]() {
+                auto* res = new PkgExtractOutcome();
+                res->target_tid = target_tid;
+                res->folder_name = folder_name;
+                res->into_dlc = into_dlc;
+                std::string serr;
+                ps4patch::safe_remove_overlay_dir(dest_dir, serr);
+                int last_pct = -1;
+                res->ok = ps4patch::extract_pkg(
+                    pkg_path, dest_dir,
+                    [dlg_hwnd, &last_pct](const std::string& item, double frac) {
+                        int pct = std::clamp(int(frac * 100.0), 0, 100);
+                        if (pct != last_pct) {
+                            last_pct = pct;
+                            auto* msg = new std::wstring(
+                                Lstr(L"正在解包 .pkg (", L"正在解包 .pkg (", L"Extracting .pkg (") +
+                                std::to_wstring(pct) + L"%): " + to_wide(item));
+                            PostMessageW(dlg_hwnd, WM_PATCH_PROGRESS, 0, LPARAM(msg));
+                        }
+                    },
+                    res->err);
+                if (!res->ok) {
+                    std::string tmp;
+                    ps4patch::safe_remove_overlay_dir(dest_dir, tmp);
+                }
+                PostMessageW(dlg_hwnd, WM_PATCH_DONE, 0, LPARAM(res));
+            }).detach();
+            return 0;
+        }
+        if (id == ID_PATCH_IMPORT_FOLDER) {
+            std::wstring chosen = pick_folder_dialog(hwnd, L"");
+            if (chosen.empty()) return 0;
+            fs::path src(chosen);
+            std::error_code ec;
+            if (!fs::is_regular_file(src / "sce_sys" / "param.sfo", ec) &&
+                !fs::is_directory(src / "nativePS4", ec) &&
+                !fs::is_regular_file(src / "eboot.bin", ec)) {
+                MessageBoxW(hwnd,
+                    Lstr(L"所选文件夹中未找到 sce_sys\\param.sfo、nativePS4 目录或 eboot.bin。",
+                         L"所選資料夾中未找到 sce_sys\\param.sfo、nativePS4 目錄或 eboot.bin。",
+                         L"Selected folder does not contain sce_sys\\param.sfo, nativePS4/, or eboot.bin."),
+                    Lstr(L"无效的补丁目录", L"無效的補丁目錄", L"Invalid Patch Folder"), MB_ICONWARNING | MB_OK);
+                return 0;
+            }
+            std::string target_tid = g_patch_state->tid;
+            ps4patch::SfoMeta sfo;
+            std::string serr;
+            if (ps4patch::read_sfo_file(src / "sce_sys" / "param.sfo", sfo, serr) && !sfo.title_id.empty()) {
+                target_tid = sfo.title_id;
+            }
+            std::string fname = ps4patch::sanitize_folder_name(src.filename().string());
+            fs::path dest_dir = get_patches_dir_for_tid(target_tid) / fname;
+            if (fs::equivalent(src, dest_dir, ec)) {
+                patch_dlg_refresh(g_patch_state);
+                return 0;
+            }
+            if (!ps4patch::import_patch_folder(src, dest_dir, serr)) {
+                MessageBoxW(hwnd, to_wide(serr).c_str(), Lstr(L"导入失败", L"匯入失敗", L"Import Failed"), MB_ICONERROR | MB_OK);
+                return 0;
+            }
+            g_cfg.patch_disabled_by_tid[target_tid].erase(fname);
+            save_settings_and_ini();
+            patch_dlg_refresh(g_patch_state);
+            return 0;
+        }
+        if (id == ID_PATCH_REMOVE) {
+            int sel = ListView_GetNextItem(g_patch_state->lv, -1, LVNI_SELECTED);
+            if (sel < 0 || sel >= int(g_patch_state->entries.size())) return 0;
+            const auto& pe = g_patch_state->entries[sel];
+            int ans = MessageBoxW(hwnd,
+                (Lstr(L"确定要移除补丁「", L"確定要移除補丁「", L"Remove patch '") + to_wide(pe.title) +
+                 Lstr(L"」吗？（仅删除已解包的补丁副本，不影响原版游戏目录）",
+                      L"」嗎？（僅刪除已解包的補丁副本，不影響原版遊戲目錄）",
+                      L"'? (Only deletes the unpacked patch copy; base game folder is untouched.)")).c_str(),
+                Lstr(L"确认移除", L"確認移除", L"Confirm Remove"), MB_ICONQUESTION | MB_YESNO);
+            if (ans != IDYES) return 0;
+            std::string serr;
+            ps4patch::safe_remove_overlay_dir(pe.folder_path, serr);
+            g_cfg.patch_disabled_by_tid[g_patch_state->tid].erase(pe.folder_name);
+            save_settings_and_ini();
+            patch_dlg_refresh(g_patch_state);
+            return 0;
+        }
+        if (id == ID_PATCH_OPEN) {
+            std::error_code ec;
+            fs::create_directories(g_patch_state->patch_dir, ec);
+            ShellExecuteW(hwnd, L"open", g_patch_state->patch_dir.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            return 0;
+        }
+        if (id == ID_PATCH_REFRESH) {
+            patch_dlg_save_checks(g_patch_state);
+            patch_dlg_refresh(g_patch_state);
+            return 0;
+        }
+        if (id == ID_PATCH_CLOSE || id == IDOK || id == IDCANCEL) {
+            patch_dlg_save_checks(g_patch_state);
+            g_patch_state->done = true;
+            return 0;
+        }
+    }
+    if (msg == WM_CLOSE && g_patch_state) {
+        if (g_patch_state->busy) return 0;
+        patch_dlg_save_checks(g_patch_state);
+        g_patch_state->done = true;
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+void show_patches_dialog(HWND parent) {
+    static bool registered = false;
+    if (!registered) {
+        WNDCLASSEXW wc{}; wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = patch_dlg_proc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hbrBackground = g_br_face;
+        wc.lpszClassName = L"YukimuraPatchDlg";
+        RegisterClassExW(&wc);
+        registered = true;
+    }
+
+    PatchDlgState st;
+    st.tid = active_title_id();
+    st.patch_dir = get_patches_dir_for_tid(st.tid);
+    g_patch_state = &st;
+
+    const int W = S(800), H = S(460);
+    RECT pr{}; GetWindowRect(parent, &pr);
+    int x = pr.left + (pr.right - pr.left - W) / 2;
+    int y = pr.top + (pr.bottom - pr.top - H) / 2;
+    std::wstring title = Lstr(L"补丁 / 更新管理 (.pkg) · ", L"補丁 / 更新管理 (.pkg) · ", L"Patch / Update Manager (.pkg) · ") + to_wide(st.tid);
+
+    st.hwnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"YukimuraPatchDlg", title.c_str(),
+                              WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+                              x, y, W, H, parent, nullptr, GetModuleHandleW(nullptr), nullptr);
+    HINSTANCE hi = GetModuleHandleW(nullptr);
+
+    std::wstring hdr_t = to_wide(st.tid) + Lstr(L" 独立补丁目录（支持导入 PS4 FPKG 更新包 .pkg，如英文化补丁）：",
+                                                L" 獨立補丁目錄（支援匯入 PS4 FPKG 更新包 .pkg，如英文化補丁）：",
+                                                L" Patches Folder (supports importing PS4 FPKG update .pkg, e.g. English translation patch):");
+    HWND h1 = CreateWindowExW(0, L"STATIC", hdr_t.c_str(), WS_CHILD | WS_VISIBLE,
+                              S(16), S(14), W - S(32), S(20), st.hwnd, nullptr, hi, nullptr);
+    set_font(h1, g_font_ui);
+
+    st.edit_dir = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_READONLY | ES_AUTOHSCROLL,
+                                  S(16), S(38), W - S(32), S(24), st.hwnd, HMENU(ID_PATCH_DIR), hi, nullptr);
+    set_font(st.edit_dir, g_font_ui);
+
+    st.lv = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
+                            WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
+                            S(16), S(70), W - S(32), S(276), st.hwnd, HMENU(ID_PATCH_LV), hi, nullptr);
+    ListView_SetExtendedListViewStyle(st.lv, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
+    set_font(st.lv, g_font_ui);
+
+    LVCOLUMNW col{}; col.mask = LVCF_TEXT | LVCF_WIDTH;
+    std::wstring c0 = Lstr(L"补丁名称", L"補丁名稱", L"Patch Name"),
+                 c1 = Lstr(L"版本", L"版本", L"Ver"),
+                 c2 = Lstr(L"文件数", L"檔案數", L"Files"),
+                 c3 = L"eboot",
+                 c4 = Lstr(L"状态", L"狀態", L"Status");
+    col.pszText = c0.data(); col.cx = S(290); ListView_InsertColumn(st.lv, 0, &col);
+    col.pszText = c1.data(); col.cx = S(72);  ListView_InsertColumn(st.lv, 1, &col);
+    col.pszText = c2.data(); col.cx = S(72);  ListView_InsertColumn(st.lv, 2, &col);
+    col.pszText = c3.data(); col.cx = S(104); ListView_InsertColumn(st.lv, 3, &col);
+    col.pszText = c4.data(); col.cx = S(210); ListView_InsertColumn(st.lv, 4, &col);
+
+    st.lbl_sum = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE,
+                                 S(16), S(352), W - S(32), S(24), st.hwnd, nullptr, hi, nullptr);
+    set_font(st.lbl_sum, g_font_small);
+
+    int by = H - S(70);
+    st.btn_pkg     = CreateWindowExW(0, L"BUTTON", Lstr(L"导入 .pkg 补丁…", L"匯入 .pkg 補丁…", L"Import .pkg…"),
+                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                                     S(16),  by, S(132), S(28), st.hwnd, HMENU(ID_PATCH_IMPORT_PKG), hi, nullptr);
+    st.btn_folder  = CreateWindowExW(0, L"BUTTON", Lstr(L"导入文件夹…", L"匯入資料夾…", L"Import Folder…"),
+                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                                     S(156), by, S(116), S(28), st.hwnd, HMENU(ID_PATCH_IMPORT_FOLDER), hi, nullptr);
+    st.btn_remove  = CreateWindowExW(0, L"BUTTON", Lstr(L"移除选中", L"移除選取", L"Remove"),
+                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                                     S(280), by, S(90),  S(28), st.hwnd, HMENU(ID_PATCH_REMOVE), hi, nullptr);
+    st.btn_open    = CreateWindowExW(0, L"BUTTON", Lstr(L"打开目录", L"開啟目錄", L"Open Folder"),
+                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                                     S(378), by, S(100), S(28), st.hwnd, HMENU(ID_PATCH_OPEN), hi, nullptr);
+    st.btn_refresh = CreateWindowExW(0, L"BUTTON", Lstr(L"刷新", L"重新整理", L"Refresh"),
+                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                                     S(486), by, S(78),  S(28), st.hwnd, HMENU(ID_PATCH_REFRESH), hi, nullptr);
+    st.btn_close   = CreateWindowExW(0, L"BUTTON", Lstr(L"完成", L"完成", L"Done"),
+                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
+                                     W - S(108), by, S(92), S(28), st.hwnd, HMENU(ID_PATCH_CLOSE), hi, nullptr);
+    set_font(st.btn_pkg, g_font_ui); set_font(st.btn_folder, g_font_ui); set_font(st.btn_remove, g_font_ui);
+    set_font(st.btn_open, g_font_ui); set_font(st.btn_refresh, g_font_ui); set_font(st.btn_close, g_font_ui);
+
+    patch_dlg_refresh(&st);
+    EnableWindow(parent, FALSE);
+    MSG msg{};
+    while (!st.done && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (!IsDialogMessageW(st.hwnd, &msg)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    EnableWindow(parent, TRUE);
+    DestroyWindow(st.hwnd);
+    SetForegroundWindow(parent);
+    g_patch_state = nullptr;
+}
+
 // ---- Main Native Launcher Window (1:1 Mac Port ps4_settings.m) ----
 enum CtrlId {
     ID_DIR_EDIT = 1001, ID_DIR_BROWSE,
     ID_PRESET, ID_WINMODE, ID_RES, ID_FPS, ID_ANISO, ID_GPU, ID_LANG,
     ID_CHK_FSR1, ID_CHK_RCAS, ID_CHK_VSYNC, ID_CHK_LOWMEM, ID_CHK_HUD, ID_CHK_VIB, ID_CHK_REMEMBER,
-    ID_BTN_KEYBINDS, ID_BTN_PADMAP, ID_BTN_CHEATS, ID_BTN_DLC,
+    ID_BTN_KEYBINDS, ID_BTN_PADMAP, ID_BTN_CHEATS, ID_BTN_DLC, ID_BTN_PATCHES,
     ID_BTN_RUNLOG, ID_BTN_AUDIOLOG, ID_BTN_CAPTURES, ID_BTN_SAVES, ID_BTN_APPDATA,
     ID_BTN_LAUNCH, ID_BTN_QUIT,
     ID_LBL_TITLE, ID_LBL_SUB, ID_LBL_STATUS,
@@ -1303,7 +1777,7 @@ struct MainWin {
     HWND dir_edit = nullptr, dir_browse = nullptr;
     HWND preset = nullptr, winmode = nullptr, res = nullptr, fps = nullptr, aniso = nullptr, gpu = nullptr, lang = nullptr;
     HWND chk_fsr1 = nullptr, chk_rcas = nullptr, chk_vsync = nullptr, chk_lowmem = nullptr, chk_hud = nullptr, chk_vib = nullptr, chk_rem = nullptr;
-    HWND btn_keybinds = nullptr, btn_padmap = nullptr, btn_cheats = nullptr, btn_dlc = nullptr;
+    HWND btn_keybinds = nullptr, btn_padmap = nullptr, btn_cheats = nullptr, btn_dlc = nullptr, btn_patches = nullptr;
     HWND btn_runlog = nullptr, btn_audiolog = nullptr, btn_captures = nullptr, btn_saves = nullptr, btn_appdata = nullptr;
     HWND btn_launch = nullptr, btn_quit = nullptr;
     HWND lbl_title = nullptr, lbl_sub = nullptr, lbl_status = nullptr;
@@ -1420,6 +1894,7 @@ void sync_ui_texts_and_values() {
     SetWindowTextW(g_main.btn_padmap, Lstr(L"手柄映射…", L"手把映射…", L"Gamepad…"));
     SetWindowTextW(g_main.btn_cheats, Lstr(L"作弊选项…", L"作弊選項…", L"Cheats…"));
     SetWindowTextW(g_main.btn_dlc, Lstr(L"DLC 管理…", L"DLC 管理…", L"Manage DLC…"));
+    SetWindowTextW(g_main.btn_patches, Lstr(L"补丁/更新…", L"補丁/更新…", L"Patches…"));
     SetWindowTextW(g_main.btn_runlog, Lstr(L"运行日志", L"執行日誌", L"Run Log"));
     SetWindowTextW(g_main.btn_audiolog, Lstr(L"音频日志", L"音訊日誌", L"Audio Log"));
     SetWindowTextW(g_main.btn_captures, Lstr(L"截图与捕获", L"截圖與擷取", L"Captures"));
@@ -1458,7 +1933,7 @@ void set_controls_enabled(bool en) {
         g_main.dir_browse, g_main.preset, g_main.winmode, g_main.res, g_main.fps,
         g_main.aniso, g_main.gpu, g_main.lang, g_main.chk_fsr1, g_main.chk_rcas,
         g_main.chk_vsync, g_main.chk_lowmem, g_main.chk_hud, g_main.chk_vib,
-        g_main.chk_rem, g_main.btn_keybinds, g_main.btn_padmap, g_main.btn_cheats, g_main.btn_dlc, g_main.btn_launch
+        g_main.chk_rem, g_main.btn_keybinds, g_main.btn_padmap, g_main.btn_cheats, g_main.btn_dlc, g_main.btn_patches, g_main.btn_launch
     };
     for (HWND h : ctrls) if (h) EnableWindow(h, en ? TRUE : FALSE);
 }
@@ -1502,7 +1977,22 @@ void launch_worker_thread() {
         if (d.valid && !dis_dlc.count(d.label)) enabled_dlc.push_back(d.label);
     }
 
-    if (!yukimura::prepare_game_image(game_path, g_out_dir, [](const std::string& msg) {
+    // Collect enabled patches for this Title ID and build non-destructive app0 overlay if any are enabled
+    fs::path effective_app0 = game_path;
+    std::vector<fs::path> enabled_patches = collect_enabled_patch_dirs(tid);
+    if (!enabled_patches.empty()) {
+        post_status(Lstr(L"正在挂载补丁覆盖层…", L"正在掛載補丁覆蓋層…", L"Mounting patch overlay…"));
+        fs::path merged_dir = g_out_dir / "merged_app0" / tid;
+        ps4patch::OverlayStats ov_stats;
+        if (!ps4patch::build_merged_overlay(game_path, enabled_patches, merged_dir, ov_stats, err)) {
+            out->error_msg = to_wide("构建补丁覆盖层失败 / Failed to build patch overlay:\n" + err);
+            PostMessageW(g_main.hwnd, WM_APP_LAUNCH_DONE, 0, LPARAM(out));
+            return;
+        }
+        effective_app0 = merged_dir;
+    }
+
+    if (!yukimura::prepare_game_image(effective_app0, g_out_dir, [](const std::string& msg) {
             post_status(to_wide(msg));
         }, err, enabled_dlc)) {
         out->error_msg = to_wide("准备游戏映像失败 / Failed to prepare image:\n" + err);
@@ -1620,7 +2110,7 @@ void launch_worker_thread() {
     // yukimura-core.exe out\boot-linked.bin --content-profile out\content.bin --app0 <game> --user <user> --dlc-dir <dlc_dir> [--patches out\patches.bin]
     std::wstring cmd = L"\"" + core_exe.wstring() + L"\" \"" + (g_out_dir / "boot-linked.bin").wstring() +
                        L"\" --content-profile \"" + (g_out_dir / "content.bin").wstring() +
-                       L"\" --app0 \"" + game_path.wstring() +
+                       L"\" --app0 \"" + effective_app0.wstring() +
                        L"\" --user \"" + g_user_dir.wstring() +
                        L"\" --dlc-dir \"" + dlc_dir.wstring() + L"\"";
     if (want_patches && patch_writes > 0) {
@@ -1820,6 +2310,11 @@ LRESULT CALLBACK main_win_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             show_dlc_dialog(hwnd);
             return 0;
         }
+        if (id == ID_BTN_PATCHES && code == BN_CLICKED) {
+            show_patches_dialog(hwnd);
+            SetWindowTextW(g_main.lbl_status, ready_status_text().c_str());
+            return 0;
+        }
         if (id == ID_BTN_RUNLOG && code == BN_CLICKED) {
             std::error_code ec;
             fs::create_directories(g_user_dir, ec);
@@ -1955,7 +2450,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nSho
     const int row_y0 = g_main.header_h + S(16);
     const int row_step = S(34);
     const int chk_y0 = row_y0 + 8 * row_step + S(6);
-    const int btn_row1_y = chk_y0 + 3 * S(26) + S(10);
+    const int rem_y = chk_y0 + 3 * S(26) + S(2);
+    const int btn_row1_y = rem_y + S(28);
     const int btn_row2_y = btn_row1_y + S(36);
     g_main.footer_y = btn_row2_y + S(40);
     const int H = g_main.footer_y + S(56);
@@ -2027,7 +2523,10 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nSho
     g_main.chk_lowmem = make_chk(ID_CHK_LOWMEM, col2_x, chk_y0 + 1 * S(26), col_w);
     g_main.chk_vib    = make_chk(ID_CHK_VIB,    col2_x, chk_y0 + 2 * S(26), col_w);
 
-    // Row 1 of tools: Keybinds, Gamepad, Cheats, DLC, Remember
+    // Remember settings checkbox neatly aligned under left checkbox column
+    g_main.chk_rem      = make_chk(ID_CHK_REMEMBER, col1_x, rem_y, S(240));
+
+    // Row 1 of tools: Keybinds, Gamepad, Cheats, DLC, Patches (.pkg)
     auto make_btn = [&](int id, int x, int y, int w, int h, HFONT font) -> HWND {
         HWND b = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
                                  x, y, w, h, g_main.hwnd, HMENU(INT_PTR(id)), hInst, nullptr);
@@ -2035,10 +2534,10 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nSho
         return b;
     };
     g_main.btn_keybinds = make_btn(ID_BTN_KEYBINDS, S(18),  btn_row1_y, S(104), S(28), g_font_ui);
-    g_main.btn_padmap   = make_btn(ID_BTN_PADMAP,   S(128), btn_row1_y, S(96),  S(28), g_font_ui);
-    g_main.btn_cheats   = make_btn(ID_BTN_CHEATS,   S(230), btn_row1_y, S(96),  S(28), g_font_ui);
-    g_main.btn_dlc      = make_btn(ID_BTN_DLC,      S(332), btn_row1_y, S(98),  S(28), g_font_ui);
-    g_main.chk_rem      = make_chk(ID_CHK_REMEMBER, S(438), btn_row1_y + S(3), S(132));
+    g_main.btn_padmap   = make_btn(ID_BTN_PADMAP,   S(128), btn_row1_y, S(98),  S(28), g_font_ui);
+    g_main.btn_cheats   = make_btn(ID_BTN_CHEATS,   S(232), btn_row1_y, S(98),  S(28), g_font_ui);
+    g_main.btn_dlc      = make_btn(ID_BTN_DLC,      S(336), btn_row1_y, S(106), S(28), g_font_ui);
+    g_main.btn_patches  = make_btn(ID_BTN_PATCHES,  S(448), btn_row1_y, S(114), S(28), g_font_ui);
 
     // Row 2 of tools: Run Log, Audio Log, Captures, Saves, App Data
     g_main.btn_runlog   = make_btn(ID_BTN_RUNLOG,   S(18),  btn_row2_y, S(100), S(26), g_font_small);

@@ -4,7 +4,7 @@
 
 # 《战国BASARA 真田幸村传》原生移植版 (macOS & Windows)
 
-**`Basara-Yukimura-den-Win&Mac-Port` · v1.1.0**
+**`Basara-Yukimura-den-Win&Mac-Port` · v1.2.0**
 
 > 本项目为 PS4 版《战国BASARA 真田幸村传》（繁中版 `CUSA04918` / 日版 `CUSA04243`）的原生桌面端移植启动器与运行时整合发行版，同时提供 **macOS Apple Silicon 原生 Metal 版** 与 **Windows x86-64 原生 Vulkan 版**。
 >
@@ -20,6 +20,7 @@
 - [快速开始](#快速开始)
 - [游戏内快捷键](#游戏内快捷键)
 - [作弊功能说明](#作弊功能说明)
+- [补丁 / 更新管理（支持 `.pkg`）](#补丁--更新管理支持-pkg-英文化补丁与-mod)
 - [DLC 管理说明](#dlc-管理说明)
 - [日志、截图与数据目录](#日志截图与数据目录)
 - [常见问题 (FAQ)](#常见问题-faq)
@@ -90,14 +91,14 @@ macOS 版与 Windows 版均在**同一个启动器内原生双版本支持**，�
 ## 快速开始
 
 ### 准备工作
-请先前往本仓库 [Releases](../../releases) 下载对应平台的 `v1.1.0` 安装包，并准备好合法提取的 PS4 解包游戏目录（繁中版 `CUSA04918` 或日版 `CUSA04243`），目录内应包含：
+请先前往本仓库 [Releases](../../releases) 下载对应平台的 `v1.2.0` 安装包，并准备好合法提取的 PS4 解包游戏目录（繁中版 `CUSA04918` 或日版 `CUSA04243`），目录内应包含：
 - `eboot.bin`
 - `sce_sys/param.sfo`
 - `sce_module/libc.prx`（及其他 `.prx`）
 - `nativePS4/`（游戏资源文件）
 
 ### macOS 版使用步骤
-1. 双击打开 `Basara-Yukimura-den-Mac-v1.1.0.dmg`，将 **`戰國BASARA 真田幸村傳.app` 拖入「应用程序」(Applications) 文件夹**。
+1. 双击打开 `Basara-Yukimura-den-Mac-v1.2.0.dmg`，将 **`戰國BASARA 真田幸村傳.app` 拖入「应用程序」(Applications) 文件夹**。
 2. 若首次双击时系统提示“无法验证开发者”或“已损坏”，请打开终端执行以下命令解除隔离属性：
    ```bash
    xattr -cr "/Applications/戰國BASARA 真田幸村傳.app"
@@ -107,7 +108,7 @@ macOS 版与 Windows 版均在**同一个启动器内原生双版本支持**，�
 4. 按您的设备选择画质预设、窗口模式、分辨率或自定义按键映射，点击 **「启动游戏」** 即可。
 
 ### Windows 版使用步骤
-1. 将 `Basara-Yukimura-den-Win-v1.1.0.zip` 解压到任意无特殊权限限制的目录（无需安装 Python 或额外运行库）。
+1. 将 `Basara-Yukimura-den-Win-v1.2.0.zip` 解压到任意无特殊权限限制的目录（无需安装 Python 或额外运行库）。
 2. 双击 **`戰國BASARA 真田幸村傳.exe`** 打开原生 Windows 启动器设置界面。
 3. 点击 **「选择目录…」** 指向您的 `CUSA04918` 或 `CUSA04243` 目录（也可直接将游戏文件夹放到程序旁的 `game\` 目录中自动识别）。
 4. 确认显卡驱动支持 Vulkan 1.3，按需调整预设、分辨率、帧率与按键映射后，点击 **「启动游戏」**。
@@ -146,6 +147,21 @@ macOS 版与 Windows 版均在**同一个启动器内原生双版本支持**，�
 2. 启动器会自动校验 `TITLE_ID` 与原始字节，并支持代码洞（Code Cave）自动重定位，勾选对应条目后启动游戏即可生效。
 
 *(注：macOS 版运行静态重编译的 ARM64 代码，因此无法直接加载面向 PS4 x86-64 的外部代码洞 JSON。)*
+
+---
+
+## 补丁 / 更新管理（支持 `.pkg` 英文化补丁与 Mod）
+
+**Windows 版**与 **macOS 版**启动器均内置零依赖的 **PS4 FPKG (`.pkg`) 解包器与非破坏性覆盖挂载引擎**，可直接兼容社区制作的 **PS4 `.pkg` 更新补丁（例如 `CUSA04243` 英文化补丁）**：
+
+1. 在启动器点击 **「补丁/更新…」**，自动进入当前游戏版本（`CUSA04243` / `CUSA04918`）的独立补丁管理窗口。
+2. 点击 **「导入 .pkg 补丁…」** 选择 `.pkg` 更新包（或点击 **「导入文件夹…」** 添加已解包的更新目录 / 散装 `nativePS4/` 资源补丁）：
+   - 启动器会自动校验 `sce_sys/param.sfo`（`TITLE_ID`、`APP_VER`、`CATEGORY`），原生解密并解压标准 PS4 FPKG / AES-XTS PFS / PFSC 压缩块，提取到按版本隔离的补丁目录：
+     - **macOS 默认目录**：`~/Library/Application Support/PS4Recomp/patches/<TITLE_ID>/`
+     - **Windows 默认目录**：`Win Port\patches\<TITLE_ID>\`
+3. 在列表中可随时勾选启用或禁用任意补丁。启动游戏时采用**非破坏性覆盖层**（macOS 使用零拷贝软链接；Windows 使用 NTFS 目录联接与硬链接），**绝不修改原始游戏本体目录**。
+   - **Windows 版**：同时兼容资源替换（`nativePS4/`）与补丁内更新的 `eboot.bin` / `sce_module/*.prx`（自动重新链接生成 `boot-linked.bin`）。
+   - **macOS 版**：完整覆盖生效所有游戏资源文件（`nativePS4/` 中的菜单、文本、贴图、字幕等）；因 macOS 运行静态重编译的 ARM64 核心，若补丁改动了 `eboot.bin` 机器码则仅资源部分生效。
 
 ---
 
