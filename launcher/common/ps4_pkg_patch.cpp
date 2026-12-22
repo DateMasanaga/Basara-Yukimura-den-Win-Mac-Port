@@ -1281,6 +1281,7 @@ bool extract_pkg(const std::filesystem::path& pkg_path,
 
     uint32_t entry_count = read_be32(hdr + 0x10);
     uint32_t table_off = read_be32(hdr + 0x18);
+    uint64_t pfs_image_flags = read_be64(hdr + 0x408);
     uint64_t pfs_image_offset = read_be64(hdr + 0x410);
     uint64_t pfs_image_size = read_be64(hdr + 0x418);
     uint64_t pkg_declared_size = read_be64(hdr + 0x430);
@@ -1389,7 +1390,7 @@ bool extract_pkg(const std::filesystem::path& pkg_path,
         return false;
     }
     uint64_t outer_magic = read_le64(outer_sb + 0x08);
-    if (outer_magic != 0x20130315ULL) {
+    if (outer_magic != 20130315ULL) {
         err = "Invalid outer PFS superblock magic";
         return false;
     }
@@ -1404,11 +1405,17 @@ bool extract_pkg(const std::filesystem::path& pkg_path,
         }
         uint8_t seed[16];
         std::memcpy(seed, outer_sb + 0x370, 16);
+        uint8_t pfs_key[32];
+        if ((pfs_image_flags & 0x2000000000000000ULL) != 0) {
+            hmac_sha256(ekpfs, 32, seed, 16, pfs_key);
+        } else {
+            std::memcpy(pfs_key, ekpfs, 32);
+        }
         uint8_t hmac_in[20];
         hmac_in[0] = 1; hmac_in[1] = 0; hmac_in[2] = 0; hmac_in[3] = 0;
         std::memcpy(hmac_in + 4, seed, 16);
         uint8_t derived[32];
-        hmac_sha256(ekpfs, 32, hmac_in, 20, derived);
+        hmac_sha256(pfs_key, 32, hmac_in, 20, derived);
         // PS4 convention: tweakKey = derived[0..15], dataKey = derived[16..31]
         tweak_aes.init(derived);
         data_aes.init(derived + 16);
@@ -1453,7 +1460,7 @@ bool extract_pkg(const std::filesystem::path& pkg_path,
             inner_base_off = probe;
             break;
         }
-        if (read_le64(head) == 1ULL && read_le64(head + 8) == 0x20130315ULL) {
+        if (read_le64(head) == 1ULL && read_le64(head + 8) == 20130315ULL) {
             is_pfsc = false;
             inner_base_off = probe;
             break;
@@ -1504,14 +1511,13 @@ bool extract_pkg(const std::filesystem::path& pkg_path,
                 uint64_t bend = pfsc_offsets[size_t(blk_idx + 1)];
                 if (bend < boff) return false;
                 uint64_t bsz = bend - boff;
-                if (bsz == 0) {
+                if (bsz == 0 || bsz > pfsc_block_sz) {
                     std::memset(dst, 0, inner_block_size);
                     return true;
                 }
                 if (bsz == pfsc_block_sz) {
                     return read_outer_pfs(inner_base_off + boff, dst, size_t(bsz));
                 }
-                if (bsz > pfsc_block_sz + 0x1000) return false;
                 comp_scratch.resize(size_t(bsz));
                 if (!read_outer_pfs(inner_base_off + boff, comp_scratch.data(), size_t(bsz))) return false;
                 size_t written = 0;
@@ -1532,7 +1538,7 @@ bool extract_pkg(const std::filesystem::path& pkg_path,
                     if (pb + 1 >= pfsc_offsets.size()) return false;
                     uint64_t boff = pfsc_offsets[size_t(pb)];
                     uint64_t bsz = pfsc_offsets[size_t(pb + 1)] - boff;
-                    if (bsz == 0) {
+                    if (bsz == 0 || bsz > pfsc_block_sz) {
                         std::memset(pblk.data(), 0, size_t(pfsc_block_sz));
                     } else if (bsz == pfsc_block_sz) {
                         if (!read_outer_pfs(inner_base_off + boff, pblk.data(), size_t(bsz))) return false;
@@ -1562,7 +1568,7 @@ bool extract_pkg(const std::filesystem::path& pkg_path,
         err = "Failed reading inner PFS superblock";
         return false;
     }
-    if (read_le64(sb_blk.data() + 0x08) != 0x20130315ULL) {
+    if (read_le64(sb_blk.data() + 0x08) != 20130315ULL) {
         err = "Invalid inner PFS superblock magic";
         return false;
     }
